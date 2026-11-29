@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bellforge</title>
+<style>
+  :root { color-scheme: dark; font-family: Georgia, 'Times New Roman', serif; background: #080d18; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #080d18; }
+  body { display: grid; place-items: center; }
+  #game { display: block; width: 100vw; height: 100vh; touch-action: none; image-rendering: auto; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Bellforge two-player keyboard fighting game"></canvas>
+<p id="status" role="status" aria-live="polite">Bellforge ready. Press Enter to Quick Fight.</p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
