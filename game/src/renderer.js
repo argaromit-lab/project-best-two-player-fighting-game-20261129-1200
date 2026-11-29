@@ -177,7 +177,7 @@ export class ArenaRenderer {
     if (hurt) ctx.rotate(-.13);
     else ctx.rotate(windup + strike * (a?.kind === 'throw' ? -.06 : .11));
     if (fighter.state === 'dash') ctx.rotate(.16);
-    const armX = blocking ? 34 : a ? 33 + strike * (a.reach * .48) : 31;
+    const armX = blocking ? 34 : a ? 33 + strike * (Math.min(a.reach, 210) * .48) : 31;
     const armY = victory ? -178 : blocking ? -132 : a?.level === 'low' ? -55 : -107 - strike * (a?.lift ? 70 : 0);
     // Rear legs and cloth give each figure a grounded articulated stance.
     const stance = s.id === 'brine' ? 37 : 27;
@@ -280,6 +280,15 @@ export class ArenaRenderer {
   }
   drawEffects(world) {
     const ctx = this.ctx;
+    if (world.cinematic) {
+      const fighter = world.fighters[world.cinematic.side]; const attack = fighter.attack;
+      if (attack?.superMove && attack.frame >= attack.startup && attack.frame < attack.startup + attack.active) {
+        const rival = world.fighters[1 - fighter.side]; const y = FLOOR - fighter.y - 112; const x = fighter.x + fighter.facing * 94;
+        line(ctx, [[x, y], [(x + rival.x) / 2, y - 9], [rival.x, FLOOR - rival.y - 112]], `${fighter.spec.color}77`, 21);
+        line(ctx, [[x, y], [(x + rival.x) / 2, y - 9], [rival.x, FLOOR - rival.y - 112]], fighter.spec.light, 4);
+        for (const offset of [-22, 22]) line(ctx, [[x, y], [(x + rival.x) / 2, y + offset], [rival.x, FLOOR - rival.y - 112]], `${fighter.spec.color}bb`, 2);
+      }
+    }
     for (const effect of world.effects) {
       const p = effect.age / effect.life; ctx.save(); ctx.globalAlpha = 1 - p;
       if (effect.type === 'particle') {
