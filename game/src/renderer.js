@@ -1,4 +1,6 @@
 import { FLOOR, attackBox } from './combat.js';
+import { StageArt } from './stage-art.js';
+import { paintFighter } from './fighter-rig.js';
 
 const TAU = Math.PI * 2;
 const INK = '#172a36';
@@ -22,7 +24,7 @@ function label(ctx, text, x, y, size = 16, color = '#fff0cc', align = 'left', fa
 export class ArenaRenderer {
   constructor(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false }); this.motion = true; this.debug = false; this.scale = 1;
-    this.resize();
+    this.stages = new StageArt(); this.resize();
   }
   resize() {
     const rect = this.canvas.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio || 1);
@@ -54,7 +56,8 @@ export class ArenaRenderer {
     if (world.phase === 'intro') this.drawRoundIntro(world);
     if (world.phase === 'roundEnd' || world.phase === 'matchEnd') this.drawResult(world);
   }
-  drawStage(world, t, target) {
+  drawStage(world, t, target) { this.stages.draw(this.ctx, world, t, target); }
+  drawLegacyStage(world, t, target) {
     const ctx = this.ctx; const stage = world.stage;
     const sky = ctx.createLinearGradient(0, 0, 0, 580); stage.sky.forEach((c, i) => sky.addColorStop(i / 2, c)); ctx.fillStyle = sky; ctx.fillRect(-100, -50, 1480, 850);
     const parallax = (target - 640) * .025;
@@ -154,7 +157,8 @@ export class ArenaRenderer {
     const ctx = this.ctx; const squash = 1 - Math.min(fighter.y / 400, .65);
     ellipse(ctx, fighter.x, FLOOR + 4, (fighter.spec.width + 31) * squash, 9 * squash, '#122a3b80');
   }
-  drawFighter(fighter, time, opacity = 1) {
+  drawFighter(fighter,time,opacity=1){paintFighter(this.ctx,fighter,time,{opacity,motion:this.motion});}
+  drawLegacyFighter(fighter, time, opacity = 1) {
     const ctx = this.ctx; const s = fighter.spec; const a = fighter.attack;
     const motion = this.motion ? time : 0; const walk = fighter.state === 'walk';
     const stride = walk ? Math.sin(time * 15) : 0;
@@ -353,14 +357,14 @@ export class ArenaRenderer {
     if (world.calloutLife > 0) label(ctx, world.callout.toUpperCase(), 640, 214, 22, '#fff2cb', 'center', '"Forge", Georgia');
     for (const fighter of world.fighters) if (fighter.combo > 1 && fighter.comboAge > 0) {
       const x = fighter.side ? 1178 : 102; const align = fighter.side ? 'right' : 'left';
-      ctx.fillStyle = '#19313be8'; ctx.fillRect(fighter.side ? x - 128 : x - 15, 229, 143, 119);
-      label(ctx, `${fighter.combo}`, x, 285, 58, '#fff0c8', align, '"Forge", Georgia');
-      label(ctx, 'HIT CHAIN', x, 309, 16, '#fff0c8', align); label(ctx, `${fighter.comboDamage} DAMAGE`, x, 332, 13, '#e3d4ba', align);
+      ctx.fillStyle = '#19313bd4'; ctx.fillRect(fighter.side ? x - 112 : x - 8, 241, 127, 98);
+      label(ctx, `${fighter.combo}`, x, 286, 52, '#fff0c8', align, '"Forge", Georgia');
+      label(ctx, 'HIT CHAIN', x, 309, 14, '#fff0c8', align); label(ctx, `${fighter.comboDamage} DAMAGE`, x, 329, 12, '#e3d4ba', align);
     }
     for (const fighter of world.fighters) if (fighter.attack) {
-      const y = FLOOR - fighter.y - 264; ctx.font = '600 16px "Barlow", Arial'; const width = ctx.measureText(fighter.attack.name).width + 22;
-      ctx.fillStyle = '#1a303cec'; ctx.fillRect(fighter.x - width / 2, y - 21, width, 29);
-      label(ctx, fighter.attack.name, fighter.x, y, 16, '#fff0cd', 'center');
+      const y = FLOOR - fighter.y - 264; ctx.font = '600 14px "Barlow", Arial'; const width = ctx.measureText(fighter.attack.name).width + 18;
+      ctx.fillStyle = '#1a303cdb'; ctx.fillRect(fighter.x - width / 2, y - 19, width, 25);
+      label(ctx, fighter.attack.name, fighter.x, y, 14, '#fff0cd', 'center');
     }
   }
   drawRoundIntro(world) {

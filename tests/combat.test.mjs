@@ -48,11 +48,11 @@ test('simultaneous attacks trade fairly', () => {
 test('long-reach blade whiffs outside its documented distance', () => {
   const world = fresh({ p1: 1 }); close(world, 240); press(world, 0, { heavy: true }); advance(world, 60); assert.equal(world.stats.hits, 0);
 });
-test('Brine counter stance reverses a committed strike', () => {
-  const world = fresh({ p2: 2 }); close(world); press(world, 1, { special: true }); advance(world, 5); press(world, 0, { light: true }); advance(world, 6); assert.ok(world.fighters[0].hp < 1000); assert.equal(world.fighters[1].hp, 1000);
+test('Brine back-special counter stance reverses a committed strike', () => {
+  const world = fresh({ p2: 2 }); close(world); press(world, 1, { special: true, axis: 1 }); advance(world, 5); press(world, 0, { light: true }); advance(world, 22); assert.ok(world.fighters[0].hp < 1000); assert.equal(world.fighters[1].hp, 1000);
 });
 test('meter activates a priced super and resets after spending', () => {
-  const world = fresh(); const fighter = world.fighters[0]; fighter.meter = 100; press(world, 0, { special: true }); assert.equal(fighter.attack.name, 'Bellbreak'); assert.equal(fighter.meter, 0);
+  const world = fresh(); const fighter = world.fighters[0]; fighter.meter = 100; press(world, 0, { special: true }); assert.equal(fighter.attack.name, 'Solar Furnace'); assert.equal(fighter.meter, 0);
 });
 test('two earned knockouts end the match and the next round resets cleanly', () => {
   const world = fresh(); close(world); world.fighters[1].hp = 30; press(world, 0, { light: true }); advance(world, 25); assert.equal(world.phase, 'roundEnd'); assert.equal(world.fighters[0].wins, 1);

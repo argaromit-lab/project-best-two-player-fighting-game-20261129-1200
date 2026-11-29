@@ -1,5 +1,6 @@
 import { createAttack, createFighter, STAGES } from './fighters.js';
 import { emptyInput } from './input.js';
+import { stepCloth } from './fighter-rig.js';
 
 export const TICK_RATE = 60;
 export const FLOOR = 615;
@@ -23,13 +24,13 @@ function burst(world, x, y, color, heavy = false, type = 'hit') {
   world.effects.push({ type, x, y, color, age: 0, life: heavy ? 28 : 18, radius: heavy ? 72 : 46 });
   for (let i = 0; i < (heavy ? 16 : 9); i++) {
     const angle = random(world) * Math.PI * 2; const speed = 2 + random(world) * 9;
-    world.effects.push({ type: 'particle', x, y, color: i % 3 ? color : '#fff4d8', vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: 16 + Math.floor(random(world) * 15), radius: 1.5 + random(world) * 3 });
+    world.effects.push({ type: 'particle', x, y, color: [color,'#fff4d8','#ffbb53','#61edff'][i%4], vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: 16 + Math.floor(random(world) * 15), radius: 1.5 + random(world) * 3 });
   }
 }
 
 function rememberCommands(world, fighter, input) {
   fighter.buffer = fighter.buffer.filter((command) => command.expires >= world.tick);
-  const direction = input.down ? 'down' : input.up ? 'up' : input.axis === fighter.facing ? 'forward' : 'neutral';
+  const direction = input.down ? 'down' : input.up ? 'up' : input.axis === fighter.facing ? 'forward' : input.back || input.axis === -fighter.facing ? 'back' : 'neutral';
   for (const kind of ['light', 'heavy', 'special', 'throw', 'dash', 'jump']) {
     if (input[kind]) fighter.buffer.push({ kind, direction, axis: input.axis, tick: world.tick, expires: world.tick + 12 });
   }
@@ -61,6 +62,7 @@ function physics(fighter) {
 }
 
 function updateFighter(world, fighter, opponent, input) {
+  stepCloth(fighter,world.tick);
   fighter.age++;
   for (const key of ['flash', 'parry', 'parryLock', 'invulnerable', 'recoverGuard']) fighter[key] = Math.max(0, fighter[key] - 1);
   fighter.comboAge = Math.max(0, fighter.comboAge - 1); if (!fighter.comboAge) { fighter.combo = 0; fighter.comboDamage = 0; }
@@ -78,15 +80,18 @@ function updateFighter(world, fighter, opponent, input) {
   const bufferedAttack = [...fighter.buffer].reverse().find((command) => priority[command.kind]);
   if (fighter.attack) {
     const attack = fighter.attack;
-    if (attack.connected && attack.kind !== 'throw' && bufferedAttack && priority[bufferedAttack.kind] > priority[attack.kind] && bufferedAttack.kind !== 'throw' && attack.frame >= attack.startup) {
-      fighter.buffer = fighter.buffer.filter((command) => command !== bufferedAttack); beginAttack(world, fighter, bufferedAttack); physics(fighter); return;
+    const lightChain=attack.kind==='light'&&bufferedAttack?.kind==='light'&&attack.chainIndex<3;
+    if (attack.connected && attack.kind !== 'throw' && bufferedAttack && (priority[bufferedAttack.kind] > priority[attack.kind] || lightChain) && bufferedAttack.kind !== 'throw' && attack.frame >= attack.startup) {
+      fighter.buffer = fighter.buffer.filter((command) => command !== bufferedAttack); beginAttack(world, fighter, {...bufferedAttack,chainIndex:lightChain?attack.chainIndex+1:1}); physics(fighter); return;
     }
     attack.frame++;
     fighter.state = attack.frame < attack.startup ? 'startup' : attack.frame < attack.startup + attack.active ? 'active' : 'recovery';
     if (attack.counter && attack.frame >= 5 && attack.frame < attack.startup) fighter.state = 'counter';
+    if (attack.pose==='sweep'&&attack.kind!=='light'&&attack.frame>=attack.startup-3&&attack.frame<attack.startup+attack.active) fighter.vx+=fighter.facing*1.8;
     if (attack.kind === 'special' && !attack.projectile && !attack.counter && !attack.lift && attack.direction !== 'down' && attack.frame >= attack.startup - 3 && attack.frame < attack.startup + attack.active) fighter.vx += fighter.facing * (attack.superMove ? 4 : fighter.spec.id === 'ember' ? 2.7 : 1.5);
+    if(attack.kind==='heavy'&&attack.frame===attack.startup)burst(world,fighter.x+fighter.facing*70,FLOOR,fighter.spec.color,true,'shockwave');
     if (attack.projectile && attack.frame >= attack.startup && !attack.spent) {
-      attack.spent = true; world.projectiles.push({ owner: fighter.side, x: fighter.x + fighter.facing * 62, y: fighter.y + 92, vx: fighter.facing * 7.5, life: 85, damage: attack.damage, color: fighter.spec.color });
+      attack.spent = true; world.projectiles.push({ owner: fighter.side, x: fighter.x + fighter.facing * 84, y: fighter.y + 117, vx: fighter.facing * fighter.spec.waveSpeed, life: 95, damage: attack.damage, color: fighter.spec.color,archetype:fighter.spec.id });
     }
     if (attack.frame >= attack.total) { fighter.attack = null; fighter.state = 'idle'; fighter.age = 0; }
     physics(fighter); return;
@@ -183,7 +188,7 @@ function landHit(world, hit) {
   if (counter) callout(world, 'Counter hit'); else if (punish) callout(world, 'Recovery punish');
   burst(world, x, y, attacker.spec.light, heavy);
   if (attack.kind === 'heavy') burst(world, x, FLOOR, attacker.spec.color, true, 'shockwave');
-  world.hitstop = attack.superMove ? 8 : heavy ? 4 : 3; world.shake = heavy ? 11 : 5; event(world, 'hit', { heavy, counter, side: attacker.side });
+  world.hitstop = attack.superMove ? 8 : 3.6; world.shake = heavy ? 11 : 5; event(world, 'hit', { heavy, counter, side: attacker.side });
 }
 
 function separateFighters(world) {
@@ -231,6 +236,7 @@ export function stepMatch(world, inputs = [emptyInput(), emptyInput()]) {
     else return;
   }
   if (world.hitstop > 0) { world.hitstop--; return; }
+  if(world.cinematic&&world.cinematic.age<75&&world.tick%2)return;
   world.fightTicks = Math.max(0, world.fightTicks - 1);
   const [a, b] = world.fighters;
   const bouncedBefore = [a.wallBounced, b.wallBounced];
@@ -245,7 +251,7 @@ export function stepMatch(world, inputs = [emptyInput(), emptyInput()]) {
     projectile.x += projectile.vx; projectile.life--;
     const defender = world.fighters[1 - projectile.owner];
     const box = { x: projectile.x - 16, y: FLOOR - projectile.y - 17, w: 32, h: 34 };
-    if (projectile.life > 0 && !defender.invulnerable && !defender.down && overlaps(box, bodyBox(defender))) {
+    if (projectile.life > 0 && !defender.invulnerable && (!defender.down || defender.y>0) && overlaps(box, bodyBox(defender))) {
       const attack = { kind: 'special', level: 'mid', damage: projectile.damage, connected: false, spent: false, knockdown: 0 };
       landHit(world, { attacker: world.fighters[projectile.owner], defender, attack, projectile }); projectile.life = 0;
     }
