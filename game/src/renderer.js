@@ -1,72 +1,386 @@
+import { FLOOR, attackBox } from './combat.js';
+
 const TAU = Math.PI * 2;
-const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const INK = '#172a36';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (v) => 1 - Math.pow(1 - clamp(v, 0, 1), 3);
+
+function polygon(ctx, points, fill, stroke = null, width = 2) {
+  ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+}
+function line(ctx, points, color, width = 2) {
+  ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+}
+function ellipse(ctx, x, y, rx, ry, fill, stroke = null, width = 2) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+}
+function label(ctx, text, x, y, size = 16, color = '#fff0cc', align = 'left', family = '"Barlow", Arial') {
+  ctx.font = `600 ${size}px ${family}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(text, x, y); ctx.textAlign = 'left';
+}
 
 export class ArenaRenderer {
-  constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.w = 1280; this.h = 720; this.dpr = 1; this.shake = 0; }
-  resize() { this.dpr = Math.min(2, window.devicePixelRatio || 1); const rect = this.canvas.getBoundingClientRect(); this.canvas.width = Math.round(rect.width * this.dpr); this.canvas.height = Math.round(rect.height * this.dpr); }
-  frame(game) {
-    const ctx = this.ctx; const scale = Math.min(this.canvas.width / this.w, this.canvas.height / this.h); const ox = (this.canvas.width - this.w * scale) / 2; const oy = (this.canvas.height - this.h * scale) / 2;
-    ctx.setTransform(scale, 0, 0, scale, ox, oy); ctx.clearRect(0, 0, this.w, this.h); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    if (game.screen === 'menu') this.menu(game); else { this.stage(game); this.arena(game); this.fighter(game, game.p1); this.fighter(game, game.p2); this.effects(game); this.hud(game); if (game.phase === 'roundEnd' || game.phase === 'results') this.banner(game); }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  constructor(canvas) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false }); this.motion = true; this.debug = false; this.scale = 1;
+    this.resize();
   }
-  menu(game) {
-    const ctx = this.ctx; const t = performance.now() / 1000;
-    ctx.fillStyle = '#080d18'; ctx.fillRect(0, 0, 1280, 720);
-    ctx.fillStyle = '#121c31'; ctx.fillRect(0, 0, 1280, 430); ctx.fillStyle = '#0d1528'; ctx.fillRect(0, 430, 1280, 290);
-    for (let i = 0; i < 14; i++) { const x = (i * 117 + 30) % 1280; const y = 130 + (i * 43) % 270; ctx.fillStyle = i % 3 ? '#334f75' : '#db8e54'; ctx.globalAlpha = .23; ctx.fillRect(x, y, 2, 2); ctx.globalAlpha = 1; }
-    ctx.strokeStyle = '#263959'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(70, 88); ctx.lineTo(1210, 88); ctx.stroke();
-    ctx.fillStyle = '#e6f1f7'; ctx.font = '700 74px Georgia'; ctx.fillText('BELLFORGE', 72, 170); ctx.fillStyle = '#f2545b'; ctx.font = '700 20px Georgia'; ctx.fillText('DUEL ABOVE THE WORKSHOP CITY', 78, 205);
-    ctx.fillStyle = '#90a9bc'; ctx.font = '18px Georgia'; ctx.fillText('Four makers. Three arenas. One bell before the fall.', 78, 248);
-    this.menuCards(game, t); this.menuControls(game);
-    ctx.fillStyle = '#d7e7e9'; ctx.font = '700 18px Georgia'; ctx.fillText('PRESS ENTER TO QUICK FIGHT', 78, 646); ctx.fillStyle = '#90a9bc'; ctx.font = '16px Georgia'; ctx.fillText('Local 2P is ready on one keyboard. Press C to spar with the training automaton.', 78, 677);
-    ctx.fillStyle = '#6c8195'; ctx.font = '14px Arial'; ctx.fillText(`AUDIO ${game.audio.muted ? 'MUTED' : 'ON'}  •  M TOGGLE`, 1050, 677);
+  resize() {
+    const rect = this.canvas.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio || 1);
+    this.canvas.width = Math.round(rect.width * dpr); this.canvas.height = Math.round(rect.height * dpr);
   }
-  menuCards(game, t) {
-    const ctx = this.ctx; const cardY = 302; const gap = 16; const cardW = 250;
-    ctx.fillStyle = '#17243c'; ctx.fillRect(70, cardY, 540, 206); ctx.fillStyle = '#1c2d48'; ctx.fillRect(630, cardY, 580, 206);
-    ctx.strokeStyle = '#365177'; ctx.lineWidth = 1; ctx.strokeRect(70, cardY, 540, 206); ctx.strokeRect(630, cardY, 580, 206);
-    ctx.fillStyle = '#6c8195'; ctx.font = '13px Arial'; ctx.fillText('FIGHTERS  •  Q / E CYCLE P1', 92, 330); ctx.fillText('ARENA  •  S CYCLE', 652, 330);
-    const a = game.p1.spec; ctx.fillStyle = a.color; ctx.font = '700 27px Georgia'; ctx.fillText(a.name, 92, 376); ctx.fillStyle = '#c0d0d7'; ctx.font = '16px Georgia'; ctx.fillText(a.epithet, 94, 403); this.miniFighter(400, 412, a, t);
-    const stage = game.stage; ctx.fillStyle = stage.accent; ctx.font = '700 27px Georgia'; ctx.fillText(stage.name, 652, 376); ctx.fillStyle = '#c0d0d7'; ctx.font = '16px Georgia'; ctx.fillText(stage.line, 654, 403); ctx.fillStyle = '#90a9bc'; ctx.font = '15px Arial'; ctx.fillText(`P2  ${game.p2.spec.name}`, 654, 454); ctx.fillText(`CPU  ${game.cpu ? 'ON' : 'OFF'}  •  C TOGGLE`, 654, 480);
-    for (let i = 0; i < 4; i++) { ctx.fillStyle = i === game.p1.rosterIndex ? FIGHTERS_COLOR(i) : '#29415d'; ctx.fillRect(92 + i * (gap + 54), 458, 54, 6); }
-    for (let i = 0; i < 3; i++) { ctx.fillStyle = i === game.stageIndex ? game.stage.accent : '#29415d'; ctx.fillRect(654 + i * 90, 515, 72, 5); }
-    function FIGHTERS_COLOR(i) { return ['#f2545b', '#55d5c2', '#e19a57', '#c39bff'][i]; }
+  render(world) {
+    const ctx = this.ctx; const scale = Math.min(this.canvas.width / 1280, this.canvas.height / 720);
+    const x = (this.canvas.width - 1280 * scale) / 2; const y = (this.canvas.height - 720 * scale) / 2;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#152833'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, x, y); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const t = world.tick / 60; const [a, b] = world.fighters;
+    const target = (a.x + b.x) / 2; const distance = Math.abs(a.x - b.x);
+    const zoom = this.motion ? clamp(1.075 - distance / 10500, 1, 1.07) : 1;
+    ctx.save();
+    const shake = this.motion ? world.shake : 0;
+    ctx.translate(Math.sin(world.tick * 2.8) * shake * .45, Math.cos(world.tick * 3.7) * shake * .25);
+    ctx.translate(640, 450); ctx.scale(zoom, zoom); ctx.translate(-640 - clamp(target - 640, -100, 100) * .12, -450);
+    this.drawStage(world, t, target);
+    for (const fighter of world.fighters) this.drawShadow(fighter);
+    for (const fighter of [...world.fighters].sort((l, r) => r.y - l.y)) {
+      if (this.motion) for (let i = fighter.trail.length - 1; i >= 0; i--) this.drawFighter({ ...fighter, x: fighter.trail[i].x, y: fighter.trail[i].y }, t, .07 + (3 - i) * .025);
+      this.drawFighter(fighter, t);
+    }
+    this.drawProjectiles(world); this.drawEffects(world);
+    if (this.debug) this.drawHitboxes(world);
+    this.drawForeground(world, t); ctx.restore();
+    this.drawHud(world); this.drawCallouts(world);
+    if (world.cinematic) this.drawSuper(world);
+    if (world.phase === 'intro') this.drawRoundIntro(world);
+    if (world.phase === 'roundEnd' || world.phase === 'matchEnd') this.drawResult(world);
   }
-  miniFighter(x, y, spec, t) { const ctx = this.ctx; ctx.save(); ctx.translate(x, y + Math.sin(t * 3) * 3); ctx.fillStyle = '#0a101e'; ctx.beginPath(); ctx.ellipse(0, 40, 48, 8, 0, 0, TAU); ctx.fill(); ctx.fillStyle = spec.dark; ctx.fillRect(-22, -20, 44, 58); ctx.fillStyle = spec.color; ctx.beginPath(); ctx.arc(0, -35, 22, 0, TAU); ctx.fill(); ctx.strokeStyle = '#0d1424'; ctx.lineWidth = 5; ctx.stroke(); ctx.fillStyle = spec.accent; ctx.fillRect(15, -30, 23, 7); ctx.restore(); }
-  menuControls(game) { const ctx = this.ctx; ctx.fillStyle = '#7892a9'; ctx.font = '13px Arial'; ctx.fillText('P1  Q / E FIGHTER   P2  Z / X FIGHTER   S  ARENA   C  TRAINING CPU', 70, 552); ctx.fillText('P1  A D MOVE   W JUMP   J LIGHT   K HEAVY   L SPECIAL   U THROW   I DASH   O GUARD', 70, 576); ctx.fillText('P2  ← → MOVE   ↑ JUMP   NUM 1 LIGHT   NUM 2 HEAVY   NUM 3 SPECIAL   NUM 0 THROW   . DASH   / GUARD', 70, 600); }
-  stage(game) {
-    const ctx = this.ctx; const stage = game.stage; const t = game.clock; const g = ctx.createLinearGradient(0, 0, 0, 720); g.addColorStop(0, stage.sky[0]); g.addColorStop(1, stage.sky[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
-    ctx.globalAlpha = .26; ctx.fillStyle = stage.accent; for (let i = 0; i < 7; i++) { const x = (i * 221 + 70) % 1280; ctx.beginPath(); ctx.arc(x, 104 + (i % 3) * 48, 2 + i % 3, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
-    ctx.fillStyle = '#111b2b'; ctx.globalAlpha = .48; for (let i = 0; i < 13; i++) { const x = i * 112 - 40; const h = 90 + (i * 41) % 170; ctx.fillRect(x, 470 - h, 78, h); ctx.fillStyle = i % 2 ? '#172941' : '#111b2b'; } ctx.globalAlpha = 1;
-    ctx.strokeStyle = stage.accent; ctx.globalAlpha = .24; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 220 + Math.sin(t * .4) * 12); ctx.lineTo(1280, 310 + Math.sin(t * .4) * 12); ctx.stroke(); ctx.beginPath(); ctx.moveTo(170, 0); ctx.lineTo(260, 420); ctx.moveTo(980, 0); ctx.lineTo(890, 420); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = '#080d18'; ctx.globalAlpha = .46; ctx.fillRect(0, 555, 1280, 165); ctx.globalAlpha = 1;
-    if (stage.weather === 'rain') { ctx.strokeStyle = '#86d9ed'; ctx.globalAlpha = .18; ctx.lineWidth = 1; for (let i = 0; i < 48; i++) { const x = (i * 67 + t * 180) % 1380 - 50; const y = (i * 29 + t * 280) % 300; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 8, y + 25); ctx.stroke(); } ctx.globalAlpha = 1; }
-    if (stage.weather === 'ash') { ctx.fillStyle = '#ffb067'; ctx.globalAlpha = .34; for (let i = 0; i < 24; i++) { const x = (i * 83 + t * 22) % 1300; const y = (i * 47 + t * 38) % 530; ctx.fillRect(x, y, 2 + i % 2, 2 + i % 2); } ctx.globalAlpha = 1; }
-    if (stage.weather === 'firefly') { ctx.fillStyle = '#e7d66d'; ctx.globalAlpha = .65; for (let i = 0; i < 18; i++) { const x = (i * 101 + 30) % 1260; const y = 150 + (i * 43) % 330 + Math.sin(t * 1.4 + i) * 8; ctx.beginPath(); ctx.arc(x, y, 2, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1; }
+  drawStage(world, t, target) {
+    const ctx = this.ctx; const stage = world.stage;
+    const sky = ctx.createLinearGradient(0, 0, 0, 580); stage.sky.forEach((c, i) => sky.addColorStop(i / 2, c)); ctx.fillStyle = sky; ctx.fillRect(-100, -50, 1480, 850);
+    const parallax = (target - 640) * .025;
+    // The sun and drifting cloud shelves live behind the entire industrial skyline.
+    ellipse(ctx, stage.id === 'skyrail' ? 1010 : 945, 237, 81, 81, stage.id === 'skyrail' ? '#d8d7c7' : '#f5cf98');
+    ellipse(ctx, stage.id === 'skyrail' ? 995 : 931, 222, 80, 80, stage.id === 'skyrail' ? stage.sky[0] : '#f5cf9810');
+    ctx.save(); ctx.globalAlpha = .18;
+    for (let i = 0; i < 9; i++) ellipse(ctx, (i * 189 + t * (i % 2 ? 2 : -2)) % 1500 - 100, 200 + (i * 37) % 160, 135, 14 + i % 4 * 6, '#fff1d5');
+    ctx.restore();
+    // Atmospheric foreground haze separates the distant roofline from the elevated action plane.
+    ctx.save(); ctx.globalAlpha = .065;
+    for (let i = 0; i < 3; i++) polygon(ctx, [[870 + i * 60, 180], [930 + i * 40, 180], [310 + i * 310, 640], [130 + i * 300, 640]], '#fffbeb');
+    ctx.restore();
+    polygon(ctx, [[-100, 450], [90, 410], [245, 438], [420, 398], [590, 440], [780, 421], [965, 394], [1160, 431], [1400, 399], [1400, 560], [-100, 560]], `${stage.sky[2]}45`);
+    ctx.save(); ctx.translate(-parallax, 0);
+    for (let i = 0; i < 18; i++) {
+      const x = i * 83 - 70; const h = 65 + (i * 47) % 139; const y = 469 - h;
+      ctx.fillStyle = stage.mid; ctx.globalAlpha = .62; ctx.fillRect(x, y, 65, h);
+      polygon(ctx, [[x - 6, y], [x + 33, y - 29], [x + 71, y]], stage.mid);
+      if (i % 3 === 0) { ctx.fillRect(x + 26, y - 63, 11, 45); line(ctx, [[x + 32, y - 63], [x + 32, y - 81]], stage.mid, 2); }
+      ctx.globalAlpha = .58; ctx.fillStyle = '#f9c786';
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) if ((row + col + i) % 3) ctx.fillRect(x + 10 + col * 17, y + 17 + row * 25, 5, 10);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    // An elevated train moves continuously and remains well behind the fight plane.
+    line(ctx, [[-100, 377], [1400, 280]], stage.mid, 5); line(ctx, [[-100, 387], [1400, 290]], stage.mid, 2);
+    for (let i = 0; i < 7; i++) line(ctx, [[i * 225, 380 - i * 15], [i * 225 - 40, 550]], `${stage.mid}cc`, 5);
+    const trainX = ((t * 33) % 1900) - 450;
+    ctx.save(); ctx.translate(trainX, 350 - trainX * .065); ctx.rotate(-.065);
+    for (let i = 0; i < 3; i++) {
+      polygon(ctx, [[i * 105, -39], [i * 105 + 87, -39], [i * 105 + 98, -20], [i * 105 + 98, 0], [i * 105, 0]], stage.dark, '#8f9391', 1);
+      ctx.fillStyle = stage.accent; for (let j = 0; j < 4; j++) ctx.fillRect(i * 105 + 10 + j * 19, -29, 11, 15);
+    }
+    ctx.restore();
+    this.drawMachinery(world, t);
+    // All decoration near the floor sits below the fighters' action silhouettes.
+    ctx.fillStyle = '#20353d'; ctx.fillRect(-100, FLOOR, 1480, 120);
+    polygon(ctx, [[-80, FLOOR], [1360, FLOOR], [1325, FLOOR + 24], [-45, FLOOR + 24]], '#8e8271', '#222f34', 3);
+    ctx.fillStyle = '#b8a787'; ctx.fillRect(-100, FLOOR, 1480, 4);
+    for (let i = 0; i < 22; i++) {
+      line(ctx, [[i * 64, FLOOR + 5], [i * 64 - 20, FLOOR + 20]], '#615f58', 1);
+      ellipse(ctx, i * 64 + 24, FLOOR + 12, 2, 2, '#394a4b');
+    }
+    line(ctx, [[0, FLOOR + 36], [1280, FLOOR + 36]], '#b0a37d', 3);
+    for (let i = 0; i < 11; i++) {
+      polygon(ctx, [[i * 130 - 55, FLOOR + 39], [i * 130 + 64, 735], [i * 130 + 88, 735], [i * 130 - 31, FLOOR + 39]], '#182c33');
+      line(ctx, [[i * 130 + 60, FLOOR + 38], [i * 130 - 29, 735]], '#445651', 5);
+    }
+    if (stage.id === 'skyrail') {
+      ctx.save(); ctx.globalAlpha = .16; ctx.strokeStyle = '#d6ede9'; ctx.lineWidth = 1;
+      for (let i = 0; i < 64; i++) { const rx = (i * 71 + t * 90) % 1400 - 60; const ry = (i * 43 + t * 300) % 620; line(ctx, [[rx, ry], [rx - 7, ry + 21]], '#cce2e8', 1); }
+      ctx.restore();
+    } else {
+      ctx.save(); ctx.globalAlpha = .7;
+      for (let i = 0; i < 27; i++) { const px = (i * 79 + t * 13) % 1420 - 70; const py = 190 + (i * 83 - t * 21) % 410; ellipse(ctx, px, py, i % 3 ? 1.5 : 2.5, i % 3 ? 1.5 : 2.5, stage.accent); }
+      ctx.restore();
+    }
   }
-  arena(game) { const ctx = this.ctx; ctx.fillStyle = '#1e293c'; ctx.fillRect(90, 580, 1100, 16); ctx.fillStyle = '#5c6d7c'; ctx.fillRect(90, 580, 1100, 3); ctx.strokeStyle = game.stage.accent; ctx.globalAlpha = .5; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(90, 597); ctx.lineTo(1190, 597); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = '#080d18'; ctx.globalAlpha = .6; ctx.fillRect(0, 597, 1280, 123); ctx.globalAlpha = 1; }
-  fighter(game, fighter) {
-    const ctx = this.ctx; const s = fighter.spec; const bob = fighter.state === 'idle' ? Math.sin(game.clock * 4 + fighter.side) * 2 : 0; const crouch = fighter.state === 'block' ? 8 : 0; const attack = fighter.attack; const phase = attack ? attack.frame : 0; const active = attack && phase >= attack.startup && phase < attack.startup + attack.active; ctx.save(); ctx.translate(fighter.x, 580 - fighter.y + bob); ctx.scale(fighter.facing, 1); if (fighter.flash % 2) ctx.globalAlpha = .55; ctx.strokeStyle = '#0a101e'; ctx.lineWidth = 8; ctx.fillStyle = '#080d18'; ctx.globalAlpha *= .35; ctx.beginPath(); ctx.ellipse(0, 8, 48, 12, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = fighter.flash % 2 ? .55 : 1;
-    const lean = active ? 13 : fighter.state === 'hitstun' ? -8 : 0; ctx.save(); ctx.rotate(lean * Math.PI / 180);
-    if (s.shape === 'brine') { ctx.fillStyle = s.dark; ctx.beginPath(); ctx.roundRect(-33, -128 - crouch, 66, 104, 15); ctx.fill(); ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(0, -151 - crouch, 27, 0, TAU); ctx.fill(); ctx.fillStyle = s.accent; ctx.fillRect(-34, -126 - crouch, 15, 50); ctx.fillRect(19, -126 - crouch, 15, 50); }
-    else if (s.shape === 'coil') { ctx.fillStyle = s.dark; ctx.beginPath(); ctx.moveTo(-22, -126 - crouch); ctx.lineTo(25, -120 - crouch); ctx.lineTo(22, -40); ctx.lineTo(-25, -40); ctx.closePath(); ctx.fill(); ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(0, -153 - crouch, 24, 0, TAU); ctx.fill(); ctx.strokeStyle = s.accent; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(18, -98 - crouch); ctx.lineTo(active ? 126 : 58, -72 - crouch); ctx.stroke(); }
-    else if (s.shape === 'luma') { ctx.fillStyle = s.dark; ctx.beginPath(); ctx.moveTo(-20, -130 - crouch); ctx.lineTo(22, -130 - crouch); ctx.lineTo(29, -40); ctx.lineTo(-29, -40); ctx.closePath(); ctx.fill(); ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(0, -157 - crouch, 21, 0, TAU); ctx.fill(); ctx.fillStyle = s.accent; ctx.beginPath(); ctx.moveTo(-18, -110); ctx.quadraticCurveTo(-80, -80, -43, -18); ctx.quadraticCurveTo(-18, -54, 0, -100); ctx.moveTo(18, -110); ctx.quadraticCurveTo(80, -80, 43, -18); ctx.quadraticCurveTo(18, -54, 0, -100); ctx.fill(); }
-    else { ctx.fillStyle = s.dark; ctx.fillRect(-24, -129 - crouch, 48, 90); ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(0, -156 - crouch, 22, 0, TAU); ctx.fill(); ctx.fillStyle = s.accent; ctx.fillRect(-32, -132 - crouch, 64, 13); ctx.fillStyle = s.color; ctx.beginPath(); ctx.moveTo(-22, -40); ctx.lineTo(-38, 5); ctx.lineTo(-10, 5); ctx.lineTo(0, -37); ctx.lineTo(10, 5); ctx.lineTo(38, 5); ctx.lineTo(22, -40); ctx.closePath(); ctx.fill(); }
-    ctx.fillStyle = s.accent; ctx.beginPath(); ctx.arc(0, -157 - crouch, 6, 0, TAU); ctx.fill(); ctx.strokeStyle = '#0a101e'; ctx.lineWidth = 7; ctx.stroke();
-    if (active || (attack && attack.kind === 'special' && phase > 3)) { ctx.strokeStyle = s.accent; ctx.globalAlpha = .82; ctx.lineWidth = attack.heavy ? 13 : 7; ctx.beginPath(); ctx.arc(50, -84, attack.range * .55, -0.9, 0.65); ctx.stroke(); ctx.globalAlpha = 1; }
-    if (fighter.state === 'block') { ctx.strokeStyle = '#79d9e8'; ctx.globalAlpha = .68; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, -95, 72, -1.4, 1.4); ctx.stroke(); ctx.globalAlpha = 1; }
-    ctx.restore(); ctx.restore();
-    ctx.fillStyle = s.color; ctx.font = '700 13px Arial'; ctx.textAlign = 'center'; ctx.fillText(s.name.toUpperCase(), fighter.x, 628); ctx.textAlign = 'left';
+  drawMachinery(world, t) {
+    const ctx = this.ctx; const stage = world.stage;
+    // Giant bells are the visual signature of Bellforge, hung outside the central combat lane.
+    for (const [x, y, size] of [[172, 258, .9], [1106, 277, .72]]) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(size, size); ctx.rotate(Math.sin(t * .7 + x) * .025);
+      line(ctx, [[0, -245], [0, -28]], '#263b40', 7); ellipse(ctx, 0, -27, 15, 12, '#aa8e5e', '#263b40', 4);
+      polygon(ctx, [[-38, -15], [38, -15], [46, 60], [65, 80], [-65, 80], [-46, 60]], '#b99559', '#263b40', 4);
+      polygon(ctx, [[-27, -10], [-8, -10], [-14, 62], [-39, 70]], '#e0be7c');
+      line(ctx, [[-50, 62], [49, 62]], '#6b644e', 4); ellipse(ctx, 0, 81, 65, 10, '#514f43', '#263b40', 3); ellipse(ctx, 0, 91, 9, 12, '#d2b47a', '#263b40', 2);
+      ctx.restore();
+    }
+    // Masonry, pipes and the glowing furnace add architecture rather than flat skyline rectangles.
+    for (const side of [0, 1]) {
+      ctx.save(); ctx.translate(side ? 1280 : 0, 0); ctx.scale(side ? -1 : 1, 1);
+      polygon(ctx, [[-60, 288], [56, 288], [105, 333], [105, 535], [-60, 535]], stage.dark, '#172b34', 3);
+      ctx.fillStyle = '#526166'; ctx.fillRect(32, 337, 15, 175); ctx.fillStyle = '#b59e75'; ctx.fillRect(37, 346, 4, 153);
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = '#334852'; ctx.fillRect(-15, 360 + i * 36, 108, 2); }
+      ctx.beginPath(); ctx.roundRect(-45, 407, 100, 135, [40, 40, 0, 0]); ctx.fillStyle = '#101f2c'; ctx.fill();
+      ctx.beginPath(); ctx.roundRect(-30, 428, 69, 110, [31, 31, 0, 0]); ctx.fillStyle = stage.id === 'foundry' ? '#ec9959' : stage.id === 'moss' ? '#779b67' : '#67b8b5'; ctx.fill();
+      for (let i = 0; i < 4; i++) line(ctx, [[-22 + i * 17, 433], [-22 + i * 17, 539]], stage.dark, 6);
+      ctx.restore();
+    }
+    for (const [x, h] of [[287, 182], [984, 154]]) {
+      line(ctx, [[x, FLOOR - 36], [x, FLOOR - h]], '#364c50', 8); line(ctx, [[x, FLOOR - h], [x + 31, FLOOR - h]], '#364c50', 7);
+      ellipse(ctx, x + 31, FLOOR - h + 5, 13, 7, '#dbc083', '#263940', 3);
+      if (stage.id === 'moss') for (let j = 0; j < 9; j++) ellipse(ctx, x + Math.sin(j) * 13, FLOOR - h + j * 17, 13, 5, j % 2 ? '#31ce70' : '#087b54');
+    }
+    if (stage.id === 'foundry') {
+      ctx.save(); ctx.globalAlpha = .13; const glow = ctx.createRadialGradient(640, 620, 30, 640, 620, 370); glow.addColorStop(0, '#ffcb8d'); glow.addColorStop(1, '#ffcb8d00'); ctx.fillStyle = glow; ctx.fillRect(240, 290, 800, 450); ctx.restore();
+    }
   }
-  effects(game) { const ctx = this.ctx; for (const e of game.effects) { const life = clamp(e.life / e.max, 0, 1); ctx.save(); ctx.globalAlpha = life; if (e.type === 'spark') { ctx.strokeStyle = e.color; ctx.lineWidth = 3 + life * 4; for (let i = 0; i < 8; i++) { const a = i * TAU / 8; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(a) * 6, e.y + Math.sin(a) * 6); ctx.lineTo(e.x + Math.cos(a) * (22 + (1 - life) * 28), e.y + Math.sin(a) * (22 + (1 - life) * 28)); ctx.stroke(); } } else if (e.type === 'slash') { ctx.strokeStyle = e.color; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(e.x, e.y, e.size * (1.2 - life), -1.1, .8); ctx.stroke(); } else if (e.type === 'dust') { ctx.fillStyle = '#c2b197'; ctx.beginPath(); ctx.arc(e.x, e.y, e.size * (1.3 - life), 0, TAU); ctx.fill(); } else { ctx.strokeStyle = e.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, e.size * (1 - life) + 10, 0, TAU); ctx.stroke(); } ctx.restore(); } }
-  hud(game) {
-    const ctx = this.ctx; this.healthBar(70, 52, game.p1, false); this.healthBar(1210, 52, game.p2, true); ctx.fillStyle = '#dcebf1'; ctx.textAlign = 'center'; ctx.font = '700 31px Georgia'; ctx.fillText(String(Math.ceil(game.timer)).padStart(2, '0'), 640, 87); ctx.fillStyle = '#7892a9'; ctx.font = '12px Arial'; ctx.fillText(`ROUND ${Math.min(3, game.p1.rounds + game.p2.rounds + 1)}  •  ${game.stage.name.toUpperCase()}`, 640, 107); ctx.textAlign = 'left';
-    ctx.fillStyle = '#89a5b8'; ctx.font = '12px Arial'; ctx.fillText('P1  A D MOVE  •  J LIGHT  K HEAVY  L SPECIAL  O GUARD', 70, 688); ctx.textAlign = 'right'; ctx.fillText('P2  ← → MOVE  •  1 LIGHT  2 HEAVY  3 SPECIAL  / GUARD', 1210, 688); ctx.textAlign = 'left';
-    if (game.p1.combo > 1) this.combo(105, 305, game.p1, false); if (game.p2.combo > 1) this.combo(1175, 305, game.p2, true);
-    ctx.fillStyle = '#88a3b7'; ctx.font = '12px Arial'; ctx.fillText(`OVERDRIVE ${Math.floor(game.p1.meter)}%`, 70, 143); ctx.textAlign = 'right'; ctx.fillText(`OVERDRIVE ${Math.floor(game.p2.meter)}%`, 1210, 143); ctx.textAlign = 'left'; ctx.fillStyle = '#263e58'; ctx.fillRect(70, 151, 300, 5); ctx.fillRect(910, 151, 300, 5); ctx.fillStyle = game.p1.overdrive ? '#ffcf67' : '#f2545b'; ctx.fillRect(70, 151, 300 * clamp(game.p1.meter / 100, 0, 1), 5); ctx.fillStyle = game.p2.overdrive ? '#ffcf67' : '#55d5c2'; ctx.fillRect(910 + 300 * (1 - clamp(game.p2.meter / 100, 0, 1)), 151, 300 * clamp(game.p2.meter / 100, 0, 1), 5);
+  drawForeground(world, t) {
+    const ctx = this.ctx;
+    line(ctx, [[-40, 647], [88, 647], [120, 663]], '#152b35', 12); line(ctx, [[1162, 658], [1190, 643], [1320, 643]], '#152b35', 12);
+    for (const x of [24, 1256]) { ellipse(ctx, x, 650, 12, 12, '#b69b63', '#142a35', 5); line(ctx, [[x, 650], [x + 20, 629]], '#172b35', 3); }
   }
-  healthBar(x, y, fighter, mirror) { const ctx = this.ctx; const w = 450; const left = mirror ? x - w : x; ctx.fillStyle = '#060b15'; ctx.fillRect(left, y, w, 28); ctx.fillStyle = fighter.spec.dark; ctx.fillRect(left + 4, y + 4, w - 8, 20); ctx.fillStyle = fighter.health < 30 ? '#f7c95c' : fighter.spec.color; const amount = (w - 8) * clamp(fighter.health / 100, 0, 1); ctx.fillRect(mirror ? left + w - 4 - amount : left + 4, y + 4, amount, 20); ctx.strokeStyle = '#afc5cc'; ctx.lineWidth = 1; ctx.strokeRect(left, y, w, 28); ctx.fillStyle = '#e1edf0'; ctx.font = '700 16px Georgia'; ctx.textAlign = mirror ? 'right' : 'left'; ctx.fillText(fighter.spec.name, mirror ? left + w : left, y - 9); ctx.textAlign = 'left'; for (let i = 0; i < 2; i++) { ctx.fillStyle = i < fighter.rounds ? '#f7c95c' : '#263e58'; ctx.beginPath(); ctx.arc(mirror ? left + w - 18 - i * 22 : left + 18 + i * 22, y + 42, 6, 0, TAU); ctx.fill(); } }
-  combo(x, y, fighter, mirror) { const ctx = this.ctx; ctx.save(); ctx.textAlign = mirror ? 'right' : 'left'; ctx.fillStyle = fighter.spec.accent; ctx.font = '700 42px Georgia'; ctx.fillText(`${fighter.combo}`, x, y); ctx.fillStyle = '#dbe9ec'; ctx.font = '14px Arial'; ctx.fillText('HIT CHAIN', x, y + 22); ctx.restore(); }
-  banner(game) { const ctx = this.ctx; ctx.fillStyle = 'rgba(5,9,18,.82)'; ctx.fillRect(330, 256, 620, 148); ctx.strokeStyle = game.stage.accent; ctx.lineWidth = 2; ctx.strokeRect(330, 256, 620, 148); ctx.fillStyle = '#f1f5f2'; ctx.textAlign = 'center'; ctx.font = '700 48px Georgia'; const text = game.phase === 'results' ? `${game.winner === 0 ? game.p1.spec.name : game.p2.spec.name} TAKES THE BELL` : `${game.winner === 0 ? game.p1.spec.name : game.p2.spec.name} TAKES THE ROUND`; ctx.fillText(text, 640, 320); ctx.fillStyle = '#99afbb'; ctx.font = '16px Arial'; ctx.fillText(game.phase === 'results' ? 'Press R for an instant rematch  •  Enter for the fighter desk' : `Round ${game.p1.rounds + game.p2.rounds}  •  Keep your guard up`, 640, 354); ctx.textAlign = 'left'; }
+  drawShadow(fighter) {
+    const ctx = this.ctx; const squash = 1 - Math.min(fighter.y / 400, .65);
+    ellipse(ctx, fighter.x, FLOOR + 4, (fighter.spec.width + 31) * squash, 9 * squash, '#122a3b80');
+  }
+  drawFighter(fighter, time, opacity = 1) {
+    const ctx = this.ctx; const s = fighter.spec; const a = fighter.attack;
+    const motion = this.motion ? time : 0; const walk = fighter.state === 'walk';
+    const stride = walk ? Math.sin(time * 15) : 0;
+    const progress = a ? clamp((a.frame - a.startup + 4) / (a.active + 4), 0, 1) : 0;
+    const strike = a ? Math.sin(progress * Math.PI) : 0;
+    const windup = a && a.frame < a.startup ? -Math.sin(a.frame / a.startup * Math.PI / 2) * .28 : 0;
+    const crouch = fighter.low || fighter.state === 'crouch' ? 34 : 0;
+    const hurt = ['hit', 'break'].includes(fighter.state);
+    const blocking = ['guard', 'block', 'counter'].includes(fighter.state);
+    const down = fighter.state === 'down' || fighter.state === 'ko';
+    const victory = fighter.state === 'victory';
+    ctx.save(); ctx.globalAlpha = opacity;
+    ctx.translate(fighter.x, FLOOR - fighter.y); ctx.scale(fighter.facing * 1.3, 1.3);
+    if (down) { ctx.translate(0, -16); ctx.rotate(1.4 * (fighter.x > 640 ? -1 : 1) * fighter.facing); }
+    const bob = walk ? Math.abs(stride) * 3 : Math.sin(motion * 3.3 + fighter.side) * 1.8;
+    ctx.translate(0, bob + crouch);
+    const airborne = fighter.y > 2;
+    const tuck = airborne ? Math.min(1, fighter.y / 130) * 19 : 0;
+    if (airborne && !down) { ctx.rotate(-.08 + fighter.vx * .008); ctx.scale(.97, 1.025); }
+    if (hurt) ctx.rotate(-.13);
+    else ctx.rotate(windup + strike * (a?.kind === 'throw' ? -.06 : .11));
+    if (fighter.state === 'dash') ctx.rotate(.16);
+    const armX = blocking ? 34 : a ? 33 + strike * (a.reach * .48) : 31;
+    const armY = victory ? -178 : blocking ? -132 : a?.level === 'low' ? -55 : -107 - strike * (a?.lift ? 70 : 0);
+    // Rear legs and cloth give each figure a grounded articulated stance.
+    const stance = s.id === 'brine' ? 37 : 27;
+    line(ctx, [[-12, -64], [-stance - stride * 14, -31 - tuck], [-stance - 7 - stride * 18, -3 - tuck]], INK, s.id === 'brine' ? 26 : 19);
+    line(ctx, [[-12, -64], [-stance - stride * 14, -31 - tuck], [-stance - 7 - stride * 18, -3 - tuck]], s.shade, s.id === 'brine' ? 19 : 12);
+    const sweep = a?.level === 'low' ? strike * 70 : 0;
+    line(ctx, [[15, -64], [stance + stride * 11 + sweep * .5, -29 + sweep * .08], [stance + 6 + stride * 17 + sweep, -3 - sweep * .2]], INK, s.id === 'brine' ? 28 : 20);
+    line(ctx, [[15, -64], [stance + stride * 11 + sweep * .5, -29 + sweep * .08], [stance + 6 + stride * 17 + sweep, -3 - sweep * .2]], s.color, s.id === 'brine' ? 20 : 13);
+    polygon(ctx, [[-stance - 21 - stride * 18, -10], [-stance - stride * 18, -10], [-stance + 6 - stride * 18, 2], [-stance - 23 - stride * 18, 2]], '#223742', INK, 2);
+    polygon(ctx, [[stance - 4 + stride * 17, -10], [stance + 17 + stride * 17, -8], [stance + 22 + stride * 17, 2], [stance - 6 + stride * 17, 2]], '#253a43', INK, 2);
+    if (s.id === 'luma') {
+      polygon(ctx, [[-18, -145], [-54, -130], [-77 - Math.sin(time * 4) * 7, -71], [-43, -95], [-45, -61], [-13, -107]], s.shade, INK, 3);
+      line(ctx, [[-21, -137], [-46, -119], [-65, -80]], s.light, 3);
+    }
+    if (s.id === 'coil') polygon(ctx, [[-22, -138], [22, -137], [32, -54], [8, -37], [-1, -56], [-34, -34]], s.shade, INK, 3);
+    if (s.id === 'ember') polygon(ctx, [[-29, -132], [20, -135], [26, -67], [9, -57], [-25, -69]], s.shade, INK, 3);
+    else if (s.id === 'brine') polygon(ctx, [[-40, -139], [36, -139], [46, -81], [22, -58], [-29, -63], [-46, -91]], '#48595c', INK, 4);
+    else if (s.id === 'luma') polygon(ctx, [[-19, -140], [22, -142], [25, -72], [-23, -65]], s.color, INK, 3);
+    if (s.id === 'brine') {
+      polygon(ctx, [[-35, -125], [32, -126], [25, -88], [-22, -82]], s.color, INK, 3);
+      for (let i = 0; i < 3; i++) line(ctx, [[-20, -115 + i * 11], [20, -116 + i * 11]], '#aa7d45', 3);
+      ellipse(ctx, -37, -137, 22, 19, s.color, INK, 4); ellipse(ctx, 36, -137, 25, 21, s.color, INK, 4);
+      polygon(ctx, [[-48, -149], [-42, -162], [-31, -150], [-14, -149]], '#e0c18a', INK, 2);
+    } else {
+      polygon(ctx, [[-19, -134], [16, -133], [12, -85], [-12, -83]], s.color, INK, 2);
+      line(ctx, [[-8, -126], [-6, -91]], s.light, 3);
+    }
+    // Belts, brass clasps, tools and stitched cuffs are authored from the same local shapes.
+    line(ctx, [[-26, -69], [25, -72]], '#dcc48c', 10); ellipse(ctx, 0, -70, 7, 7, '#e8d7a4', INK, 2);
+    line(ctx, [[-18, -127], [-38 - stride * 4, -99], [-27, -78]], INK, s.id === 'brine' ? 23 : 15);
+    line(ctx, [[-18, -127], [-38 - stride * 4, -99], [-27, -78]], s.shade, s.id === 'brine' ? 16 : 9);
+    line(ctx, [[19, -128], [blocking ? 33 : 36 + strike * 20, blocking ? -108 : -101], [armX, armY]], INK, s.id === 'brine' ? 25 : 17);
+    line(ctx, [[19, -128], [blocking ? 33 : 36 + strike * 20, blocking ? -108 : -101], [armX, armY]], s.color, s.id === 'brine' ? 18 : 11);
+    ellipse(ctx, armX, armY, s.id === 'brine' ? 20 : 11, s.id === 'brine' ? 17 : 10, s.id === 'brine' ? '#a7b7b1' : '#dac69e', INK, 3);
+    if (s.id === 'ember') {
+      polygon(ctx, [[armX - 15, armY - 13], [armX + 15, armY - 16], [armX + 21, armY + 9], [armX - 9, armY + 15]], '#c06545', INK, 3);
+      line(ctx, [[armX - 7, armY - 7], [armX + 14, armY - 9]], s.light, 4);
+    }
+    if (s.id === 'coil') {
+      ctx.save(); ctx.translate(armX, armY); ctx.rotate(a ? -.55 + strike * 1.6 : -.5);
+      line(ctx, [[-15, 77], [15, -115]], INK, 10); line(ctx, [[-15, 77], [15, -115]], '#cbb788', 5);
+      polygon(ctx, [[14, -126], [43, -116], [58, -88], [42, -99], [20, -102], [3, -86]], s.light, INK, 3);
+      line(ctx, [[-3, -12], [8, -44]], s.color, 8); ctx.restore();
+    }
+    if (s.id === 'brine') {
+      ctx.save(); ctx.translate(-46, -93); ctx.rotate(-.25);
+      line(ctx, [[0, -40], [0, 46]], '#a7b8ae', 11); line(ctx, [[-26, 20], [0, 50], [29, 20]], '#b3bca2', 12); line(ctx, [[-14, -14], [14, -14]], '#b7bb9a', 8); ctx.restore();
+    }
+    if (s.id === 'luma') {
+      polygon(ctx, [[armX - 4, armY - 9], [armX + 42, armY - 31], [armX + 25, armY + 5], [armX + 6, armY + 9]], s.light, INK, 3);
+      line(ctx, [[-20, -137], [-53 - Math.sin(time * 5) * 8, -151], [-72, -133]], s.light, 9);
+    }
+    // Neck, face, hair and equipment remain distinct at contact-sheet size.
+    line(ctx, [[-3, -141], [-3, -157]], s.skin, 14);
+    ellipse(ctx, -3, -165, s.id === 'brine' ? 23 : 18, s.id === 'brine' ? 22 : 22, s.skin, INK, 3);
+    if (s.id === 'ember') {
+      polygon(ctx, [[-23, -163], [-25, -181], [-17, -196], [-9, -186], [3, -199], [11, -184], [21, -179], [14, -164], [9, -175], [-10, -174]], '#3a3540', INK, 2);
+      line(ctx, [[-22, -181], [9, -181]], s.light, 5); line(ctx, [[-19, -179], [-49 - Math.sin(time * 6) * 7, -165], [-64, -175]], s.color, 8);
+    } else if (s.id === 'coil') {
+      polygon(ctx, [[-25, -166], [-27, -185], [-9, -203], [19, -191], [25, -166], [14, -174], [-13, -175]], s.shade, INK, 3);
+      polygon(ctx, [[-29, -177], [-5, -214], [4, -200], [23, -176]], '#94bdba', INK, 2);
+    } else if (s.id === 'brine') {
+      ellipse(ctx, -3, -178, 25, 14, '#667b79', INK, 3); line(ctx, [[-18, -176], [17, -176]], s.light, 4); ellipse(ctx, -14, -156, 5, 7, '#d7b76b', INK, 2);
+    } else {
+      polygon(ctx, [[-22, -158], [-29, -177], [-20, -196], [-6, -193], [10, -206], [22, -183], [12, -173], [-8, -181]], s.shade, INK, 3);
+      polygon(ctx, [[-19, -188], [-42, -211], [-33, -179]], s.light, INK, 2);
+    }
+    ellipse(ctx, 5, -165, 10, 7, '#253d44', INK, 2); line(ctx, [[1, -166], [11, -167]], '#def0dc', 3);
+    line(ctx, [[7, -150], [15, -151]], '#613f39', 2);
+    line(ctx, [[-16, -180], [-9, -184], [6, -181]], '#fffbeb', 2);
+    line(ctx, [[-25, -129], [-18, -134], [-11, -133]], '#fffbeb', 2);
+    if (fighter.flash > 0) { line(ctx, [[-23, -127], [15, -131], [23, -79]], '#fff4cf', 3); }
+    if (a && a.frame >= a.startup - 2 && a.frame < a.startup + a.active + 3 && !a.counter && !a.projectile) this.drawSlash(fighter, strike);
+    if (blocking) {
+      ctx.save(); ctx.globalAlpha *= fighter.state === 'counter' ? .8 : .55; ctx.strokeStyle = fighter.parry ? '#f0fff3' : s.light; ctx.lineWidth = fighter.parry ? 5 : 3;
+      ctx.beginPath(); ctx.ellipse(27, -104, 53, 75, .05, -1.6, 1.6); ctx.stroke();
+      if (fighter.state === 'counter') polygon(ctx, [[29, -153], [51, -121], [27, -86], [9, -122]], '#e5c17b66', s.light, 2);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  drawSlash(fighter, strike) {
+    const ctx = this.ctx; const a = fighter.attack; const s = fighter.spec; const reach = a.reach / 1.3;
+    const y = a.level === 'low' ? -43 : -103;
+    ctx.save(); ctx.globalAlpha *= a.frame < a.startup ? .3 : .9;
+    ctx.translate(20, y); ctx.rotate(a.lift ? -1.05 : -.2);
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = i === 0 ? s.light : i === 1 ? s.color : `${s.color}66`; ctx.lineWidth = i === 0 ? 4 : 13 - i * 3;
+      ctx.beginPath(); ctx.ellipse(reach * .15, 0, reach * .72 + i * 7, 57 + i * 7, 0, -1.35, 1.05); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  drawProjectiles(world) {
+    const ctx = this.ctx;
+    for (const shot of world.projectiles) {
+      const y = FLOOR - shot.y; ctx.save(); ctx.translate(shot.x, y); ctx.rotate(world.tick * .2);
+      ellipse(ctx, 0, 0, 24, 13, `${shot.color}40`, shot.color, 3); line(ctx, [[-28, 0], [28, 0]], '#d8fff0', 3); line(ctx, [[0, -18], [0, 18]], '#d8fff0', 2); ctx.restore();
+      line(ctx, [[shot.x - Math.sign(shot.vx) * 20, y], [shot.x - Math.sign(shot.vx) * 62, y]], `${shot.color}66`, 7);
+    }
+  }
+  drawEffects(world) {
+    const ctx = this.ctx;
+    for (const effect of world.effects) {
+      const p = effect.age / effect.life; ctx.save(); ctx.globalAlpha = 1 - p;
+      if (effect.type === 'particle') {
+        line(ctx, [[effect.x, effect.y], [effect.x - effect.vx * .7, effect.y - effect.vy * .7]], effect.color, effect.radius);
+      } else if (effect.type === 'dust') ellipse(ctx, effect.x, effect.y, effect.radius * ease(p) * 1.7, 11 * ease(p), '#e1cfac66');
+      else if (effect.type === 'guard' || effect.type === 'parry' || effect.type === 'super' || effect.type === 'shockwave') {
+        const radius = effect.radius * ease(p); ctx.strokeStyle = effect.color; ctx.lineWidth = effect.type === 'parry' ? 5 : 3;
+        ctx.beginPath(); ctx.ellipse(effect.x, effect.y, radius, effect.type === 'shockwave' ? radius * .25 : radius, 0, 0, TAU); ctx.stroke();
+        if (effect.type === 'parry') line(ctx, [[effect.x - radius, effect.y], [effect.x + radius, effect.y]], effect.color, 3);
+      } else {
+        const radius = effect.radius * (1 - p * .6);
+        for (let i = 0; i < 9; i++) {
+          const angle = i / 9 * TAU; const inner = radius * .2; const outer = radius * (i % 2 ? .66 : .9);
+          line(ctx, [[effect.x + Math.cos(angle) * inner, effect.y + Math.sin(angle) * inner * .7], [effect.x + Math.cos(angle) * outer, effect.y + Math.sin(angle) * outer * .7]], effect.color, 3.5);
+        }
+        ellipse(ctx, effect.x, effect.y, 6 * (1 - p), 6 * (1 - p), '#fff8df');
+      }
+      ctx.restore();
+    }
+  }
+  drawHitboxes(world) {
+    const ctx = this.ctx; ctx.save(); ctx.lineWidth = 1;
+    for (const fighter of world.fighters) {
+      ctx.strokeStyle = '#7dffb2'; ctx.strokeRect(fighter.x - fighter.spec.width, FLOOR - fighter.y - fighter.spec.height, fighter.spec.width * 2, fighter.spec.height);
+      const box = attackBox(fighter); if (box) { ctx.strokeStyle = '#ff7c6f'; ctx.strokeRect(box.x, box.y, box.w, box.h); }
+    }
+    ctx.restore();
+  }
+  drawHud(world) {
+    const ctx = this.ctx; const [a, b] = world.fighters;
+    this.health(a, 43, false); this.health(b, 1237, true);
+    polygon(ctx, [[579, 21], [701, 21], [711, 90], [640, 112], [569, 90]], '#1a303ce8', '#c6b28a', 2);
+    label(ctx, String(Math.ceil(world.fightTicks / 60)).padStart(2, '0'), 640, 73, 45, '#fff2cd', 'center', '"Forge", Georgia');
+    label(ctx, `ROUND ${world.round}`, 640, 94, 11, '#e7d7b6', 'center');
+    label(ctx, world.stage.name, 640, 139, 17, '#fff1d3', 'center');
+    label(ctx, world.mode === 'versus' ? 'LOCAL TWO PLAYER' : 'TRAINING / CPU', 640, 157, 10, '#e0d7c2', 'center');
+    for (let side = 0; side < 2; side++) {
+      const fighter = world.fighters[side]; const left = side ? 962 : 42;
+      ctx.fillStyle = '#152c36df'; ctx.fillRect(left - 8, 659, 286, 39);
+      label(ctx, fighter.meter >= 100 ? 'BELLBREAK READY / SPECIAL' : 'OVERDRIVE', side ? 1234 : 47, 675, 11, fighter.meter >= 100 ? '#ffe2a1' : '#dfdfcb', side ? 'right' : 'left');
+      ctx.fillStyle = '#405458'; ctx.fillRect(left + 5, 683, 250, 6); ctx.fillStyle = fighter.meter >= 100 ? '#ffe3a6' : fighter.spec.color; ctx.fillRect(side ? left + 255 - 250 * fighter.meter / 100 : left + 5, 683, 250 * fighter.meter / 100, 6);
+      for (let i = 1; i < 4; i++) { ctx.fillStyle = '#182d37'; ctx.fillRect(left + 5 + i * 62.5, 683, 2, 6); }
+    }
+    label(ctx, 'Hold back to block. Tap guard to parry.', 640, 687, 13, '#d9dfca', 'center');
+  }
+  health(fighter, x, mirror) {
+    const ctx = this.ctx; const width = 468; const left = mirror ? x - width : x;
+    polygon(ctx, [[left, 46], [left + width, 46], [left + width - 9, 78], [left + 9, 78]], '#18313b', '#c2ae86', 2);
+    const hpWidth = 452 * clamp(fighter.hp / 1000, 0, 1);
+    ctx.save(); ctx.beginPath(); ctx.rect(left + 8, 51, 452, 22); ctx.clip(); ctx.fillStyle = fighter.hp < 250 ? '#f19a68' : fighter.spec.color; ctx.fillRect(mirror ? left + 460 - hpWidth : left + 8, 51, hpWidth, 22); ctx.fillStyle = '#fff0cf5c'; ctx.fillRect(left, 51, width, 3); ctx.restore();
+    label(ctx, fighter.spec.name.toUpperCase(), mirror ? x : x, 35, 25, '#fff2d2', mirror ? 'right' : 'left', '"Forge", Georgia');
+    label(ctx, fighter.side ? 'PLAYER 2' : 'PLAYER 1', mirror ? left : left + width, 34, 11, '#e9d8ba', mirror ? 'left' : 'right');
+    ctx.fillStyle = '#1c333dbb'; ctx.fillRect(left + 9, 85, 450, 5); ctx.fillStyle = fighter.guard > 30 ? '#e9d6aa' : '#f2865d'; const gw = 450 * fighter.guard / 100; ctx.fillRect(mirror ? left + 459 - gw : left + 9, 85, gw, 5);
+    label(ctx, 'GUARD', mirror ? x - 10 : x + 10, 106, 10, '#dfd6bd', mirror ? 'right' : 'left');
+    for (let i = 0; i < 2; i++) {
+      const cx = mirror ? left + 12 + i * 24 : left + width - 12 - i * 24;
+      polygon(ctx, [[cx, 96], [cx + 7, 103], [cx, 110], [cx - 7, 103]], i < fighter.wins ? '#ffe2a0' : '#314a51', '#b6ae8c', 1);
+    }
+  }
+  drawCallouts(world) {
+    const ctx = this.ctx;
+    if (world.calloutLife > 0) label(ctx, world.callout.toUpperCase(), 640, 214, 22, '#fff2cb', 'center', '"Forge", Georgia');
+    for (const fighter of world.fighters) if (fighter.combo > 1 && fighter.comboAge > 0) {
+      const x = fighter.side ? 1178 : 102; const align = fighter.side ? 'right' : 'left';
+      ctx.fillStyle = '#19313be8'; ctx.fillRect(fighter.side ? x - 128 : x - 15, 229, 143, 119);
+      label(ctx, `${fighter.combo}`, x, 285, 58, '#fff0c8', align, '"Forge", Georgia');
+      label(ctx, 'HIT CHAIN', x, 309, 16, '#fff0c8', align); label(ctx, `${fighter.comboDamage} DAMAGE`, x, 332, 13, '#e3d4ba', align);
+    }
+    for (const fighter of world.fighters) if (fighter.attack) {
+      const y = FLOOR - fighter.y - 264; ctx.font = '600 16px "Barlow", Arial'; const width = ctx.measureText(fighter.attack.name).width + 22;
+      ctx.fillStyle = '#1a303cec'; ctx.fillRect(fighter.x - width / 2, y - 21, width, 29);
+      label(ctx, fighter.attack.name, fighter.x, y, 16, '#fff0cd', 'center');
+    }
+  }
+  drawRoundIntro(world) {
+    const ctx = this.ctx; ctx.save(); ctx.globalAlpha = clamp((45 - world.phaseAge) / 12, 0, 1);
+    label(ctx, `ROUND ${world.round}`, 640, 309, 61, '#fff0cc', 'center', '"Forge", Georgia'); label(ctx, 'Make the bell ring.', 640, 341, 18, '#fff0cc', 'center'); ctx.restore();
+  }
+  drawSuper(world) {
+    const ctx = this.ctx; const cinematic = world.cinematic; const fighter = world.fighters[cinematic.side];
+    ctx.save();
+    if (cinematic.age < 9) { ctx.fillStyle = `rgba(255,251,235,${(9 - cinematic.age) / 18})`; ctx.fillRect(0, 0, 1280, 720); }
+    ctx.fillStyle = '#0c2034dd'; ctx.fillRect(0, 173, 1280, 54);
+    for (let i = 0; i < 9; i++) { const x = (i * 177 + cinematic.age * 35) % 1400 - 100; line(ctx, [[x, 182], [x + 85, 182]], `${fighter.spec.color}99`, 2); }
+    label(ctx, `${fighter.spec.name.toUpperCase()} / BELLBREAK`, 640, 210, 28, fighter.spec.light, 'center', '"Forge", Georgia');
+    ctx.restore();
+  }
+  drawResult(world) {
+    const ctx = this.ctx; const winner = world.roundWinner >= 0 ? world.fighters[world.roundWinner] : null;
+    const match = world.phase === 'matchEnd'; const title = winner ? `${winner.spec.name.toUpperCase()} WINS` : 'DOUBLE KNOCKOUT';
+    ctx.fillStyle = '#142b37e8'; ctx.fillRect(319, 225, 642, match ? 167 : 137);
+    line(ctx, [[344, 225], [936, 225]], '#dfc58e', 2); line(ctx, [[344, match ? 392 : 362], [936, match ? 392 : 362]], '#dfc58e', 2);
+    label(ctx, title, 640, 286, 53, '#fff0c7', 'center', '"Forge", Georgia');
+    label(ctx, match ? 'THE BELL IS YOURS' : 'ROUND COMPLETE', 640, 316, 17, '#e2c48e', 'center');
+    label(ctx, match ? 'R  Rematch     Enter  Fighter select' : 'Next round begins in a moment', 640, 350, 17, '#e6e1d0', 'center');
+    if (match) label(ctx, `${world.fighters[0].wins} : ${world.fighters[1].wins}    /    FIRST TO TWO`, 640, 375, 12, '#b9cac4', 'center');
+  }
+  portrait(canvas, spec, side = 0) {
+    const previous = this.ctx; const ctx = canvas.getContext('2d'); this.ctx = ctx;
+    ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.save(); ctx.translate(canvas.width / 2 - 8, canvas.height - 8); ctx.scale(.6, .6);
+    this.drawFighter({ spec, x: 0, y: FLOOR, facing: side ? -1 : 1, side, state: 'idle', age: 0, low: false, attack: null, flash: 0, trail: [] }, 0);
+    ctx.restore(); this.ctx = previous;
+  }
 }
