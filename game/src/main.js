@@ -4,6 +4,7 @@ import { createMatch, stepMatch, TICK_RATE } from './combat.js';
 import { sparringInput } from './cpu.js';
 import { CombatAudio } from './audio.js';
 import { ArenaRenderer } from './renderer.js';
+import { COSTUMES, WEAPONS } from './loadouts.js';
 
 const canvas = document.querySelector('#game');
 const renderer = new ArenaRenderer(canvas);
@@ -14,7 +15,7 @@ const guideDialog = document.querySelector('#guide-dialog');
 const status = document.querySelector('#status');
 const pauseLayer = document.querySelector('#pause-layer');
 const launchHint = document.querySelector('#launch-hint');
-const settings = { p1: 0, p2: 1, stage: 0, mode: 'versus' };
+const settings = { p1: 0, p2: 1, stage: 0, mode: 'versus', costume1: 0, costume2: 0, weapon1: 0, weapon2: 0 };
 let world = createMatch(settings);
 let ready = false;
 let paused = false;
@@ -44,7 +45,7 @@ function buildFighterDesk() {
   const grid = document.querySelector('#fighter-grid');
   FIGHTERS.forEach((fighter, index) => {
     const card = document.createElement('article'); card.className = 'fighter-card';
-    const portrait = document.createElement('canvas'); portrait.width = 210; portrait.height = 175; portrait.setAttribute('aria-label', `${fighter.name}, ${fighter.role}`);
+    const portrait = document.createElement('canvas'); portrait.width = 210; portrait.height = 205; portrait.setAttribute('aria-label', `${fighter.name}, ${fighter.role}`);
     const name = document.createElement('h2'); name.textContent = fighter.name; name.style.color = fighter.color;
     const role = document.createElement('p'); role.className = 'role'; role.textContent = fighter.role;
     const description = document.createElement('p'); description.textContent = fighter.description;
@@ -53,6 +54,13 @@ function buildFighterDesk() {
   });
   STAGES.forEach((stage, index) => { const option = document.createElement('option'); option.value = String(index); option.textContent = stage.name; document.querySelector('#stage-select').append(option); });
   document.querySelector('#p2-select').value = '1';
+  for(const side of [1,2]){
+    const fighterSelect=document.getElementById(`p${side}-select`);
+    const costumeSelect=document.getElementById(`costume${side}-select`),weaponSelect=document.getElementById(`weapon${side}-select`);
+    const preview=()=>renderer.portrait(document.getElementById(`p${side}-preview`),FIGHTERS[Number(fighterSelect.value)],side-1,{costume:Number(costumeSelect.value),weapon:Number(weaponSelect.value)});
+    const refresh=()=>{const id=FIGHTERS[Number(fighterSelect.value)].id;for(const [select,entries] of [[costumeSelect,COSTUMES[id]],[weaponSelect,WEAPONS[id]]]){const previous=select.value;select.replaceChildren(...entries.map((entry,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=entry.name;return option;}));select.value=previous&&Number(previous)<entries.length?previous:'0';}preview();};
+    fighterSelect.addEventListener('change',refresh);costumeSelect.addEventListener('change',preview);weaponSelect.addEventListener('change',preview);refresh();
+  }
 }
 
 document.querySelector('#quick-fight').addEventListener('click', startFight);
@@ -68,6 +76,7 @@ document.querySelector('#mute-button').addEventListener('click', toggleMute);
 document.querySelector('#motion-checkbox').addEventListener('change', (event) => { renderer.motion = event.target.checked; });
 document.querySelector('#start-selected').addEventListener('click', () => {
   settings.p1 = Number(document.querySelector('#p1-select').value); settings.p2 = Number(document.querySelector('#p2-select').value);
+  for(const key of ['costume1','costume2','weapon1','weapon2'])settings[key]=Number(document.getElementById(`${key}-select`).value);
   settings.stage = Number(document.querySelector('#stage-select').value); settings.mode = document.querySelector('#mode-select').value; startFight();
 });
 

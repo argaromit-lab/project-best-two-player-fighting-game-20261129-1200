@@ -6,6 +6,8 @@
 
 Bellforge is an offline two-player fighting game about rival makers dueling above a living workshop city. Four asymmetric fighters, three layered arenas, buffered attacks, high/low defense, perfect parries, throws, hit-confirm cancels, overdrive specials, hitstop, and synthesized combat audio make each rematch readable and expressive.
 
+The equipment desk offers **24 tailored costumes and 12 weapon styles** with independent live previews for both players: gauntlets, saber, warpick, glaive, trident, stormwheel staff, anchor, hammer, axe, twin sickles, war fans and rapier. Costumes change garment cuts, headwear, armor and material palettes. Equipment is cosmetic, so each fighter keeps the same move timing and reach. Selections persist between rounds. The connected human rig shares neck, collar and pelvis anchors, uses consistent knee bends, and blends wind-up, contact and recovery poses. Weapon ribbons, four distinct projectile shapes and outlined impact bursts accompany the three material-rich parallax stages.
+
 ## Run it
 
 ```sh

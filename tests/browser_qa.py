@@ -58,7 +58,7 @@ def snapshot(page, name, png=False):
 
 def capture_set(page, pass_index):
     # Cover: an earned hit-confirm chain, frozen during the real heavy impact.
-    start(page, p1=2, p2=1, stage=0, mode='versus')
+    start(page, p1=2, p2=1, stage=0, mode='versus', costume1=1, weapon1=1, costume2=1, weapon2=1)
     approach(page)
     step(page, 1, {'light': True})
     for _ in range(30):
@@ -76,7 +76,7 @@ def capture_set(page, pass_index):
     snapshot(page, f'cover-pass-{pass_index}.png', png=True)
 
     # Second matchup and stage: Brine reverses Luma's approach, then throws her guard.
-    start(page, p1=2, p2=3, stage=1, mode='versus')
+    start(page, p1=2, p2=3, stage=1, mode='versus', costume1=2, weapon1=2, costume2=3, weapon2=1)
     approach(page)
     step(page, 1, {}, {'heavy': True})
     step(page, 5)

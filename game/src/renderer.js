@@ -1,6 +1,7 @@
 import { FLOOR, attackBox } from './combat.js';
 import { StageArt } from './stage-art.js';
 import { paintFighter } from './fighter-rig.js';
+import { paintProjectiles, paintImpact } from './effects-art.js';
 
 const TAU = Math.PI * 2;
 const INK = '#172a36';
@@ -275,43 +276,20 @@ export class ArenaRenderer {
     ctx.restore();
   }
   drawProjectiles(world) {
-    const ctx = this.ctx;
-    for (const shot of world.projectiles) {
-      const y = FLOOR - shot.y; ctx.save(); ctx.translate(shot.x, y); ctx.rotate(world.tick * .2);
-      ellipse(ctx, 0, 0, 24, 13, `${shot.color}40`, shot.color, 3); line(ctx, [[-28, 0], [28, 0]], '#d8fff0', 3); line(ctx, [[0, -18], [0, 18]], '#d8fff0', 2); ctx.restore();
-      line(ctx, [[shot.x - Math.sign(shot.vx) * 20, y], [shot.x - Math.sign(shot.vx) * 62, y]], `${shot.color}66`, 7);
-    }
+    paintProjectiles(this.ctx,world);
   }
   drawEffects(world) {
     const ctx = this.ctx;
     if (world.cinematic) {
       const fighter = world.fighters[world.cinematic.side]; const attack = fighter.attack;
       if (attack?.superMove && attack.frame >= attack.startup && attack.frame < attack.startup + attack.active) {
-        const rival = world.fighters[1 - fighter.side]; const y = FLOOR - fighter.y - 112; const x = fighter.x + fighter.facing * 94;
-        line(ctx, [[x, y], [(x + rival.x) / 2, y - 9], [rival.x, FLOOR - rival.y - 112]], `${fighter.spec.color}77`, 21);
-        line(ctx, [[x, y], [(x + rival.x) / 2, y - 9], [rival.x, FLOOR - rival.y - 112]], fighter.spec.light, 4);
-        for (const offset of [-22, 22]) line(ctx, [[x, y], [(x + rival.x) / 2, y + offset], [rival.x, FLOOR - rival.y - 112]], `${fighter.spec.color}bb`, 2);
+        const rival = world.fighters[1 - fighter.side]; const y = FLOOR - fighter.y - 154; const x = fighter.x + fighter.facing * 94;
+        line(ctx, [[x, y], [(x + rival.x) / 2, y - 9], [rival.x, FLOOR - rival.y - 154]], `${fighter.spec.color}77`, 21);
+        line(ctx, [[x, y], [(x + rival.x) / 2, y - 9], [rival.x, FLOOR - rival.y - 154]], fighter.spec.light, 4);
+        for (const offset of [-22, 22]) line(ctx, [[x, y], [(x + rival.x) / 2, y + offset], [rival.x, FLOOR - rival.y - 154]], `${fighter.spec.color}bb`, 2);
       }
     }
-    for (const effect of world.effects) {
-      const p = effect.age / effect.life; ctx.save(); ctx.globalAlpha = 1 - p;
-      if (effect.type === 'particle') {
-        line(ctx, [[effect.x, effect.y], [effect.x - effect.vx * .7, effect.y - effect.vy * .7]], effect.color, effect.radius);
-      } else if (effect.type === 'dust') ellipse(ctx, effect.x, effect.y, effect.radius * ease(p) * 1.7, 11 * ease(p), '#e1cfac66');
-      else if (effect.type === 'guard' || effect.type === 'parry' || effect.type === 'super' || effect.type === 'shockwave') {
-        const radius = effect.radius * ease(p); ctx.strokeStyle = effect.color; ctx.lineWidth = effect.type === 'parry' ? 5 : 3;
-        ctx.beginPath(); ctx.ellipse(effect.x, effect.y, radius, effect.type === 'shockwave' ? radius * .25 : radius, 0, 0, TAU); ctx.stroke();
-        if (effect.type === 'parry') line(ctx, [[effect.x - radius, effect.y], [effect.x + radius, effect.y]], effect.color, 3);
-      } else {
-        const radius = effect.radius * (1 - p * .6);
-        for (let i = 0; i < 9; i++) {
-          const angle = i / 9 * TAU; const inner = radius * .2; const outer = radius * (i % 2 ? .66 : .9);
-          line(ctx, [[effect.x + Math.cos(angle) * inner, effect.y + Math.sin(angle) * inner * .7], [effect.x + Math.cos(angle) * outer, effect.y + Math.sin(angle) * outer * .7]], effect.color, 3.5);
-        }
-        ellipse(ctx, effect.x, effect.y, 6 * (1 - p), 6 * (1 - p), '#fff8df');
-      }
-      ctx.restore();
-    }
+    for (const effect of world.effects)paintImpact(ctx,effect);
   }
   drawHitboxes(world) {
     const ctx = this.ctx; ctx.save(); ctx.lineWidth = 1;
@@ -332,11 +310,11 @@ export class ArenaRenderer {
     for (let side = 0; side < 2; side++) {
       const fighter = world.fighters[side]; const left = side ? 962 : 42;
       ctx.fillStyle = '#152c36df'; ctx.fillRect(left - 8, 659, 286, 39);
-      label(ctx, fighter.meter >= 100 ? 'BELLBREAK READY / SPECIAL' : 'OVERDRIVE', side ? 1234 : 47, 675, 11, fighter.meter >= 100 ? '#ffe2a1' : '#dfdfcb', side ? 'right' : 'left');
+      label(ctx, fighter.meter >= 100 ? 'BELLBREAK READY / SPECIAL' : 'OVERDRIVE', side ? 1234 : 47, 675, 12, fighter.meter >= 100 ? '#ffe2a1' : '#f1e6cc', side ? 'right' : 'left');
       ctx.fillStyle = '#405458'; ctx.fillRect(left + 5, 683, 250, 6); ctx.fillStyle = fighter.meter >= 100 ? '#ffe3a6' : fighter.spec.color; ctx.fillRect(side ? left + 255 - 250 * fighter.meter / 100 : left + 5, 683, 250 * fighter.meter / 100, 6);
       for (let i = 1; i < 4; i++) { ctx.fillStyle = '#182d37'; ctx.fillRect(left + 5 + i * 62.5, 683, 2, 6); }
     }
-    label(ctx, 'Hold back to block. Tap guard to parry.', 640, 687, 13, '#d9dfca', 'center');
+    label(ctx, 'Hold back to block. Tap guard to parry.', 640, 687, 15, '#f2e7cb', 'center');
   }
   health(fighter, x, mirror) {
     const ctx = this.ctx; const width = 468; const left = mirror ? x - width : x;
@@ -345,7 +323,7 @@ export class ArenaRenderer {
     ctx.save(); ctx.beginPath(); ctx.rect(left + 8, 51, 452, 22); ctx.clip(); ctx.fillStyle = fighter.hp < 250 ? '#f19a68' : fighter.spec.color; ctx.fillRect(mirror ? left + 460 - hpWidth : left + 8, 51, hpWidth, 22); ctx.fillStyle = '#fff0cf5c'; ctx.fillRect(left, 51, width, 3); ctx.restore();
     label(ctx, fighter.spec.name.toUpperCase(), mirror ? x : x, 35, 25, '#fff2d2', mirror ? 'right' : 'left', '"Forge", Georgia');
     label(ctx, fighter.side ? 'PLAYER 2' : 'PLAYER 1', mirror ? left : left + width, 34, 11, '#e9d8ba', mirror ? 'left' : 'right');
-    ctx.fillStyle = '#1c333dbb'; ctx.fillRect(left + 9, 85, 450, 5); ctx.fillStyle = fighter.guard > 30 ? '#e9d6aa' : '#f2865d'; const gw = 450 * fighter.guard / 100; ctx.fillRect(mirror ? left + 459 - gw : left + 9, 85, gw, 5);
+    ctx.fillStyle = '#122235'; ctx.fillRect(left + 9, 85, 450, 6); ctx.fillStyle = fighter.guard > 30 ? '#f2deaa' : '#ff885d'; const gw = 450 * fighter.guard / 100; ctx.fillRect(mirror ? left + 459 - gw : left + 9, 85, gw, 6);
     label(ctx, 'GUARD', mirror ? x - 10 : x + 10, 106, 10, '#dfd6bd', mirror ? 'right' : 'left');
     for (let i = 0; i < 2; i++) {
       const cx = mirror ? left + 12 + i * 24 : left + width - 12 - i * 24;
@@ -362,9 +340,7 @@ export class ArenaRenderer {
       label(ctx, 'HIT CHAIN', x, 309, 14, '#fff0c8', align); label(ctx, `${fighter.comboDamage} DAMAGE`, x, 329, 12, '#e3d4ba', align);
     }
     for (const fighter of world.fighters) if (fighter.attack) {
-      const y = FLOOR - fighter.y - 264; ctx.font = '600 14px "Barlow", Arial'; const width = ctx.measureText(fighter.attack.name).width + 18;
-      ctx.fillStyle = '#1a303cdb'; ctx.fillRect(fighter.x - width / 2, y - 19, width, 25);
-      label(ctx, fighter.attack.name, fighter.x, y, 14, '#fff0cd', 'center');
+      label(ctx, fighter.attack.name, fighter.side?1227:53, 132, 14, '#fff0cd', fighter.side?'right':'left');
     }
   }
   drawRoundIntro(world) {
@@ -390,10 +366,11 @@ export class ArenaRenderer {
     label(ctx, match ? 'R  Rematch     Enter  Fighter select' : 'Next round begins in a moment', 640, 350, 17, '#e6e1d0', 'center');
     if (match) label(ctx, `${world.fighters[0].wins} : ${world.fighters[1].wins}    /    FIRST TO TWO`, 640, 375, 12, '#b9cac4', 'center');
   }
-  portrait(canvas, spec, side = 0) {
+  portrait(canvas, spec, side = 0, equipment = {}) {
     const previous = this.ctx; const ctx = canvas.getContext('2d'); this.ctx = ctx;
-    ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.save(); ctx.translate(canvas.width / 2 - 8, canvas.height - 8); ctx.scale(.6, .6);
-    this.drawFighter({ spec, x: 0, y: FLOOR, facing: side ? -1 : 1, side, state: 'idle', age: 0, low: false, attack: null, flash: 0, trail: [] }, 0);
+    const scale=(canvas.height-18)/380;
+    ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.save(); ctx.translate(canvas.width / 2 - (side?-5:5), canvas.height - 8); ctx.scale(scale, scale);
+    paintFighter(ctx,{ spec, ...equipment, x: 0, y: 0, facing: side ? -1 : 1, side, vx:0, state: 'idle', age: 0, low: false, attack: null, flash: 0, trail: [] },0,{motion:false,portrait:true});
     ctx.restore(); this.ctx = previous;
   }
 }

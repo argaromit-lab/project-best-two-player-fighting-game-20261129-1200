@@ -33,6 +33,11 @@
     <p class="intro-copy">Choose your craft. Learn your rival. First to two rounds wins.</p>
     <div class="fighter-grid" id="fighter-grid"></div>
     <div class="match-options"><label>Player one<select id="p1-select"></select></label><label>Player two<select id="p2-select"></select></label><label>Arena<select id="stage-select"></select></label><label>Opponent<select id="mode-select"><option value="versus">Local player two</option><option value="training">Sparring automaton</option></select></label></div>
+    <div class="wardrobe">
+      <fieldset class="loadout"><legend>Player one equipment</legend><canvas id="p1-preview" width="140" height="170" aria-label="Player one selected costume and weapon"></canvas><div><label>Costume<select id="costume1-select"></select></label><label>Weapon style<select id="weapon1-select"></select></label></div></fieldset>
+      <fieldset class="loadout"><legend>Player two equipment</legend><canvas id="p2-preview" width="140" height="170" aria-label="Player two selected costume and weapon"></canvas><div><label>Costume<select id="costume2-select"></select></label><label>Weapon style<select id="weapon2-select"></select></label></div></fieldset>
+    </div>
+    <p class="equipment-note">24 tailored costumes · 12 weapon styles. Equipment is cosmetic; move reach and timing stay consistent.</p>
     <div class="dialog-bottom"><p>Works offline. No account. No download.</p><button id="start-selected" class="primary">Ring the bell</button></div>
   </dialog>
   <dialog id="guide-dialog" aria-labelledby="guide-title">

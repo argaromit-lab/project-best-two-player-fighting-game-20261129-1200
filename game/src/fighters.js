@@ -22,9 +22,9 @@ export const STAGES = [
   {id:'moss',name:'Storm Citadel',place:'The thunder crown',description:'Violet storm towers cut by cyan lightning and fire.',sky:['#311042','#4b1b88','#6d28d9'],dark:'#1e153b',mid:'#54267d',accent:'#22d3ee',weather:'storm'}
 ];
 
-export function createFighter(index,side){
+export function createFighter(index,side,costume=0,weapon=0){
   const spec=FIGHTERS[index];
-  return {spec,index,side,x:side?870:410,y:0,vx:0,vy:0,facing:side?-1:1,hp:1000,guard:100,meter:0,wins:0,state:'idle',age:0,attack:null,stun:0,down:0,invulnerable:0,flash:0,dash:0,dashDir:1,parry:0,parryLock:0,lastGuard:false,low:false,buffer:[],combo:0,comboDamage:0,comboAge:0,receivedChain:0,recoverGuard:0,trail:[],lastMove:'',damageTaken:0,wallBounced:false,cloth:makeCloth()};
+  return {spec,index,side,costume,weapon,x:side?870:410,y:0,vx:0,vy:0,facing:side?-1:1,hp:1000,guard:100,meter:0,wins:0,state:'idle',age:0,attack:null,stun:0,down:0,invulnerable:0,flash:0,dash:0,dashDir:1,parry:0,parryLock:0,lastGuard:false,low:false,buffer:[],combo:0,comboDamage:0,comboAge:0,receivedChain:0,recoverGuard:0,trail:[],lastMove:'',damageTaken:0,wallBounced:false,cloth:makeCloth()};
 }
 
 export function createAttack(fighter,command){

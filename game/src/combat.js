@@ -7,8 +7,8 @@ export const FLOOR = 615;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const priority = { light: 1, heavy: 2, special: 3, throw: 4 };
 
-export function createMatch({ p1 = 0, p2 = 1, stage = 0, mode = 'versus', seed = 7391 } = {}) {
-  return { fighters: [createFighter(p1, 0), createFighter(p2, 1)], stage: STAGES[stage], stageIndex: stage, mode, seed,
+export function createMatch({ p1 = 0, p2 = 1, stage = 0, mode = 'versus', seed = 7391, costume1 = 0, costume2 = 0, weapon1 = 0, weapon2 = 0 } = {}) {
+  return { fighters: [createFighter(p1, 0, costume1, weapon1), createFighter(p2, 1, costume2, weapon2)], stage: STAGES[stage], stageIndex: stage, mode, seed,
     tick: 0, fightTicks: 90 * 60, phase: 'intro', phaseAge: 0, round: 1, winner: null, roundWinner: null,
     hitstop: 0, shake: 0, effects: [], projectiles: [], events: [], callout: '', calloutLife: 0, cinematic: null, stats: { hits: 0, blocks: 0, parries: 0, throws: 0, guardBreaks: 0, wallBounces: 0, juggles: 0, superHits: 0 } };
 }
@@ -24,7 +24,7 @@ function burst(world, x, y, color, heavy = false, type = 'hit') {
   world.effects.push({ type, x, y, color, age: 0, life: heavy ? 28 : 18, radius: heavy ? 72 : 46 });
   for (let i = 0; i < (heavy ? 16 : 9); i++) {
     const angle = random(world) * Math.PI * 2; const speed = 2 + random(world) * 9;
-    world.effects.push({ type: 'particle', x, y, color: [color,'#fff4d8','#ffbb53','#61edff'][i%4], vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: 16 + Math.floor(random(world) * 15), radius: 1.5 + random(world) * 3 });
+    world.effects.push({ type: 'particle', eventKind:type, x, y, color: [color,'#fff4d8','#ffbb53','#61edff'][i%4], vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: 16 + Math.floor(random(world) * 15), radius: 1.5 + random(world) * 3 });
   }
 }
 
@@ -145,7 +145,7 @@ function landHit(world, hit) {
   attack.hits = (attack.hits || 0) + 1;
   if (attack.superMove && attack.hits < 3) { attack.spent = false; attack.nextHitFrame = attack.frame + 7; }
   const x = projectile ? projectile.x : defender.x - attacker.facing * 18;
-  const y = FLOOR - defender.y - (attack.level === 'low' ? 40 : 112);
+  const y = FLOOR - defender.y - (attack.level === 'low' ? 40 : 154);
   const heavy = attack.kind !== 'light';
   if (attack.kind === 'throw' && defender.buffer.some((command) => command.kind === 'throw' && world.tick - command.tick <= 9)) {
     attacker.stun = 12; defender.stun = 12; attacker.attack = null; defender.attack = null; attacker.vx = -attacker.facing * 8; defender.vx = attacker.facing * 8;
@@ -186,7 +186,7 @@ function landHit(world, hit) {
   attacker.meter = clamp(attacker.meter + (heavy ? 14 : 9), 0, 100); defender.meter = clamp(defender.meter + 5, 0, 100);
   world.stats.hits++; if (attack.kind === 'throw') world.stats.throws++;
   if (counter) callout(world, 'Counter hit'); else if (punish) callout(world, 'Recovery punish');
-  burst(world, x, y, attacker.spec.light, heavy);
+   burst(world, x, y, attacker.spec.color, heavy);
   if (attack.kind === 'heavy') burst(world, x, FLOOR, attacker.spec.color, true, 'shockwave');
   world.hitstop = attack.superMove ? 8 : 3.6; world.shake = heavy ? 11 : 5; event(world, 'hit', { heavy, counter, side: attacker.side });
 }
@@ -214,7 +214,7 @@ function finishRound(world) {
 }
 
 function nextRound(world) {
-  world.fighters = world.fighters.map((old) => { const fighter = createFighter(old.index, old.side); fighter.wins = old.wins; fighter.meter = Math.min(100, old.meter + 10); return fighter; });
+  world.fighters = world.fighters.map((old) => { const fighter = createFighter(old.index, old.side, old.costume, old.weapon); fighter.wins = old.wins; fighter.meter = Math.min(100, old.meter + 10); return fighter; });
   world.round++; world.phase = 'intro'; world.phaseAge = 0; world.fightTicks = 90 * 60; world.effects = []; world.projectiles = []; world.calloutLife = 0;
 }
 

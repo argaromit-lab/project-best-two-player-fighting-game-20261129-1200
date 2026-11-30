@@ -1,5 +1,37 @@
 # Bellforge verification
 
+## November 30, 2026: connected anatomy and equipment update
+
+This update addresses the reported detached neck, unnatural knees, limited clothing/weapons, flat backgrounds and weak attacks. The shared rig now overlaps jaw, neck, collar and trapezius; a continuous pelvis joins both legs, knees bend consistently, and contact/recovery poses blend into rest. An independent source-and-image audit found no remaining concrete neck/leg connection defect. Its two additional findings were corrected: weapon rotation blends back to carry, and a lowered casting stance places the palm within 5 world pixels of the unchanged projectile muzzle. Browser face-mask replays of the reported hammer/axe cases now measure **zero weapon pixels over the face**, including both early heavy wind-ups.
+
+The equipment desk contains **24 costumes** (six cuts/headwear combinations per fighter) and **12 weapon styles** (three per fighter). All **72 costume/weapon combinations** render distinctly. Both players can select their own equipment with live previews; choices survive the next round. Equipment does not modify attack descriptors. Three cached depth planes per stage add masonry, roofing, weathered metal, atmospheric distance, sanctuary waterfalls and wet citadel flooring. Attack ribbons are now wired to the active rig; four projectile silhouettes, outlined hit bursts and ground shockwaves use actual simulation events. The original Canvas2D art style and offline runtime remain intact.
+
+Current verification:
+
+- `node tests/combat.test.mjs`: **20/20** checks pass.
+- `.makefun-kit/anatomy-stress.mjs`: **6,702** finite state/attack poses, **1,440** cosmetic-versus-base attack descriptor comparisons, **72** deterministic simulations and next-round equipment persistence pass.
+- `python tests/browser_qa.py`: real keyboard inputs for both players, hit confirms, earned supers, CPU, round/match completion, menu, pause, mute and responsive checks pass. Repeated cover PNGs and final simulation states match. There are **zero** page/console errors, failed requests or external requests; local fonts load.
+- `.makefun-kit/wardrobe-qa.py`: all 72 appearances, real equipment form submission, reachable menus at 390/650/960/1280-pixel viewport widths, all stages/projectiles and an unpaused keyboard motion sequence pass. It writes **26 captures** and browser video under `.makefun-kit/anatomy-evidence/`.
+- Latest cache-warm **Canvas2D submission time p95** at 1440×1000 viewport is **3.7 / 2.9 / 2.9 ms** for foundry/sanctuary/citadel. This is CPU time to submit drawing commands, not an end-to-end GPU frame-rate guarantee. The three stage caches together consume about **47.5 MiB** of uncompressed canvas pixels; cold cache creation was measured separately by the stage worker at 40–64 ms.
+- `node main.ts` succeeds with `MAKEFUN_OUTPUT_DIR=.makefun-kit/anatomy-build`; the canonical dossier is **936,371 bytes**, and all four unedited 1280×900 entry screenshots remain under 256 KiB. Game source totals **151,285 bytes**, below the 160 KiB dossier text cap. The official vendor file remains unchanged. Every built game file matches the current source byte for byte.
+
+The live public board was refreshed but remains blind, with no visible entries; **Top 1–3 comparison is unavailable**. The refreshed requirements mark `transcripts_witnessed` not applicable. No late live recording is claimed.
+
+Four independent fighting-game review passes used the shared `G:\bounties\vision-critic.py` provider/pricing discovery through `.makefun-kit/fighting-critic.py`. Mistral returned no eligible priced vision model; the available critics were Groq and Gemini.
+
+| Current update review | Groq | Gemini |
+| --- | --- | --- |
+| 1: initial rig/equipment/effects | 88 | 86 |
+| 2: detailed stages and contact pose | 93 | 76 |
+| 3: readable impact/HUD | 88 | 76 |
+| 4: verified weapon recovery/casting | 92 | 83 |
+
+The final candidate has the highest two-critic mean in this update (87.5). **The unanimous >90 goal was not reached**; the four-pass limit is respected. Concrete review findings led to clearer guard/overdrive text, less obscuring hit bursts, moving attack names out of the character silhouette, and corrected contact timing. The complete shared-keyboard control table is intentionally retained. Opinionated requests to remove it or outline the sun were not treated as functional defects. Review scores are local opinions, not an official leaderboard grade.
+
+Complete HTML/CSS anti-slop audit: **PASS, severity 0, zero gating hits, two advisory `overstuffed-row` hits, externalStylesheets 0**. The two advisories concern the intentional keyboard mapping table; it is kept as a compact tabular reference. Detailed reports: `.makefun-kit/anatomy-ui-complete-audit.json`, `anatomy-defect-probes.json`, `anatomy-stress-final.json`, `anatomy-final-browser.log`, `anatomy-critic-pass1.txt` through `anatomy-critic-pass4.txt`, and `anatomy-evidence/report.json`.
+
+The update is committed locally only. No push, publication, submission, or official grade is claimed.
+
 The game is a local keyboard versus fighter. Original characters, procedural art, effects and synthesized audio ship as static browser files. Inter and Oswald are included under their separate SIL Open Font License. The game has no remote assets or runtime services.
 
 ## Functional evidence
